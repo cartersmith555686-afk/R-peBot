@@ -6,6 +6,7 @@ import discord
 from discord.ext import commands
 
 import config
+import keepalive
 from checks import MissingAccess, NotOwner
 from storage import Store
 
@@ -30,6 +31,7 @@ class Bot(commands.Bot):
         self.store = Store(config.DATA_DIR / "perms.json")
 
     async def setup_hook(self) -> None:
+        await keepalive.start()
         for extension in EXTENSIONS:
             await self.load_extension(extension)
         if config.GUILD_ID:
@@ -52,7 +54,6 @@ bot = Bot()
 
 @bot.event
 async def on_command(ctx: commands.Context) -> None:
-    # keep channels tidy: hidden commands delete their own invocation
     if ctx.command and ctx.command.hidden:
         try:
             await ctx.message.delete()
@@ -73,9 +74,7 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError) 
             delete_after=8,
         )
     if isinstance(error, commands.MissingRequiredArgument):
-        return await ctx.reply(
-            f"missing `{error.param.name}`", mention_author=False, delete_after=8
-        )
+        return await ctx.reply(f"missing `{error.param.name}`", mention_author=False, delete_after=8)
     if isinstance(error, commands.BadArgument):
         return await ctx.reply("bad argument", mention_author=False, delete_after=8)
     if isinstance(error, commands.BotMissingPermissions):
@@ -85,7 +84,7 @@ async def on_command_error(ctx: commands.Context, error: commands.CommandError) 
     if isinstance(error, commands.CommandOnCooldown):
         return await ctx.reply(f"`{error.retry_after:.1f}s`", mention_author=False, delete_after=5)
 
-    log.exception("command error", exc_info=error)
+    log.error("command error", exc_info=error)
     await ctx.reply("something broke", mention_author=False, delete_after=8)
 
 
@@ -96,7 +95,7 @@ async def on_app_error(interaction: discord.Interaction, error: Exception) -> No
     elif isinstance(error, discord.app_commands.CommandOnCooldown):
         message = f"`{error.retry_after:.1f}s`"
     else:
-        log.exception("app command error", exc_info=error)
+        log.error("app command error", exc_info=error)
         message = "something broke"
 
     if interaction.response.is_done():
@@ -106,4 +105,4 @@ async def on_app_error(interaction: discord.Interaction, error: Exception) -> No
 
 
 if __name__ == "__main__":
-    bot.run(config.TOKEN)
+    bot.run(config.TOKEN, log_handler=None)
